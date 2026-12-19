@@ -156,3 +156,10 @@ test('stream requires an API key and ignores subscribed/malformed frames', () =>
   assert.deepEqual(events, [{ type: 'launch', mint: 'abc' }]);
   handle.close();
 });
+
+test('null trailing options resolve cleanly without throwing', async () => {
+  calls = [];
+  assert.deepEqual(await memecoin.launches(null), { ok: true });
+  assert.deepEqual(await memecoin.firstBuyers('8o9YbJHdhhpJgyPoWDRZBqvJkKCiKZYuVkW6Qpccpump', null), { ok: true });
+  assert.equal(calls.length, 2);
+});
