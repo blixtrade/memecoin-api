@@ -5,7 +5,7 @@ export { call, API, KEY_URL, MemecoinApiError };
 // argument: memecoin.firstBuyers(mint, { limit: 20 }). Add { key } to override MEMECOINAPI_KEY.
 function ep(method, path, pathNames, queryNames, bodyNames) {
   return (...args) => {
-    const opts = args.length > pathNames.length && args[pathNames.length] && typeof args[pathNames.length] === 'object' ? args[pathNames.length] : {};
+    const opts = args.length > pathNames.length && args[pathNames.length] != null && typeof args[pathNames.length] === 'object' ? args[pathNames.length] : {};
     let p = path;
     pathNames.forEach((n, i) => {
       if (args[i] == null || args[i] === '') throw new MemecoinApiError('Missing ' + n + ' for ' + path, 400, 'missing_param');
