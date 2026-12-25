@@ -35,6 +35,8 @@ export function call(
 export class MemecoinApiError extends Error {
   status: number | undefined;
   code: string | undefined;
+  retryAfter: number | null;
+  toJSON(): Pick<MemecoinApiError, 'name' | 'message' | 'status' | 'code' | 'retryAfter'>;
   constructor(message: string, status?: number, code?: string);
 }
 

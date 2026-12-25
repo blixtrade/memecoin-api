@@ -133,7 +133,7 @@ test('base URL can be overridden per call or through the current environment', a
     delete process.env.MEMECOINAPI_URL;
   }
 });
-import { call, stream } from '../index.js';
+import { call, stream, MemecoinApiError } from '../index.js';
 
 const mockFetch = globalThis.fetch;
 const jsonRes = (status, body) => ({ ok: status < 300, status, headers: { get: () => null }, json: async () => body });
@@ -214,4 +214,24 @@ test('null trailing options resolve cleanly without throwing', async () => {
   assert.deepEqual(await memecoin.launches(null), { ok: true });
   assert.deepEqual(await memecoin.firstBuyers('8o9YbJHdhhpJgyPoWDRZBqvJkKCiKZYuVkW6Qpccpump', null), { ok: true });
   assert.equal(calls.length, 2);
+});
+
+test('429 errors expose Retry-After seconds and serialize to JSON', async () => {
+  const original = globalThis.fetch;
+  try {
+    for (const [header, expected] of [['5', 5], ['0', 0], [null, null], ['-1', null], ['invalid', null]]) {
+      globalThis.fetch = async () => new Response(JSON.stringify({
+        error: { message: 'Slow down', code: 'rate_limit' },
+      }), { status: 429, headers: header === null ? {} : { 'Retry-After': header } });
+      await assert.rejects(call('/v1/memecoin/new', { key: 'test' }), (err) => {
+        assert.ok(err instanceof MemecoinApiError);
+        assert.equal(err.status, 429);
+        assert.equal(err.retryAfter, expected);
+        assert.deepEqual(JSON.parse(JSON.stringify(err)), {
+          name: 'MemecoinApiError', message: 'Slow down', status: 429, code: 'rate_limit', retryAfter: expected,
+        });
+        return true;
+      });
+    }
+  } finally { globalThis.fetch = original; }
 });
