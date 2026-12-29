@@ -147,6 +147,30 @@ test('GET retry with backoff on 5xx', async () => {
   } finally { globalThis.fetch = mockFetch; }
 });
 
+for (const failure of ['429', 'network']) {
+  test(`abort during ${failure} backoff cancels the GET without another fetch`, async () => {
+    const controller = new AbortController();
+    let attempts = 0;
+    globalThis.fetch = async (_, { signal }) => {
+      attempts++;
+      signal.throwIfAborted();
+      if (failure === 'network') throw new TypeError('offline');
+      return new Response('{}', { status: 429, headers: { 'Retry-After': '1' } });
+    };
+    try {
+      const pending = call('/v1/memecoin/new', { retry: 1, baseDelayMs: 1000, signal: controller.signal });
+      // Let the mocked fetch settle and enter backoff before cancelling.
+      await new Promise((resolve) => setImmediate(resolve));
+      controller.abort();
+      await assert.rejects(Promise.race([
+        pending,
+        new Promise((resolve) => setImmediate(resolve)),
+      ]), { name: 'AbortError' });
+      assert.equal(attempts, 1);
+    } finally { globalThis.fetch = mockFetch; }
+  });
+}
+
 test('no retry on 4xx or POST', async () => {
   let n = 0;
   globalThis.fetch = async () => { n += 1; return jsonRes(404, { error: { message: 'nope', code: 'not_found' } }); };
