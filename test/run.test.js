@@ -259,3 +259,39 @@ test('429 errors expose Retry-After seconds and serialize to JSON', async () => 
     }
   } finally { globalThis.fetch = original; }
 });
+
+test('stream validates channel and optional mint before opening WebSocket', () => {
+  let constructed = 0;
+  class TrackingSocket {
+    constructor(url) { constructed += 1; this.url = url; this.sent = []; }
+    send(payload) { this.sent.push(JSON.parse(payload)); }
+    close() {}
+  }
+
+  for (const badChannel of ['', '   ', null, 123]) {
+    assert.throws(
+      () => stream({ key: 'c2a_test', channel: badChannel, WebSocketImpl: TrackingSocket }),
+      (e) => e instanceof MemecoinApiError && e.status === 400 && e.code === 'bad_channel',
+    );
+  }
+  for (const badMint of ['not-a-mint', '   ', 123, 'too-short']) {
+    assert.throws(
+      () => stream({ key: 'c2a_test', channel: 'trades', mint: badMint, WebSocketImpl: TrackingSocket }),
+      (e) => e instanceof MemecoinApiError && e.status === 400 && e.code === 'bad_address',
+    );
+  }
+  assert.equal(constructed, 0);
+
+  const validMint = '8o9YbJHdhhpJgyPoWDRZBqvJkKCiKZYuVkW6Qpccpump';
+  const h1 = stream({ key: 'c2a_test', channel: 'trades', mint: validMint, WebSocketImpl: TrackingSocket });
+  h1.socket.onopen();
+  assert.deepEqual(h1.socket.sent, [{ subscribe: 'trades', mint: validMint }]);
+  h1.close();
+
+  const h2 = stream({ key: 'c2a_test', channel: 'launches', mint: '', WebSocketImpl: TrackingSocket });
+  h2.socket.onopen();
+  assert.deepEqual(h2.socket.sent, [{ subscribe: 'launches' }]);
+  h2.close();
+
+  assert.equal(constructed, 2);
+});
