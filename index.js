@@ -1,4 +1,4 @@
-import { call, API, KEY_URL, MemecoinApiError } from './lib/client.js';
+import { call, addr, API, KEY_URL, MemecoinApiError } from './lib/client.js';
 export { call, API, KEY_URL, MemecoinApiError };
 
 // Every memecoinapi.com endpoint as a function. Path values are positional; everything else goes in the last
@@ -640,6 +640,8 @@ export const crypto = {
 // and resubscribes; a manual close() never reconnects.
 export function stream({ channel = 'launches', mint, onEvent, onError, onClose, reconnect = false, maxReconnects = 5, baseDelayMs = 250, key = process.env.MEMECOINAPI_KEY, baseUrl, WebSocketImpl } = {}) {
   if (!key) throw new MemecoinApiError('No API key. Make one at ' + KEY_URL + ', then: export MEMECOINAPI_KEY=c2a_...', 401, 'missing_api_key');
+  if (typeof channel !== 'string' || !channel.trim()) throw new MemecoinApiError('Channel must be a non-empty string.', 400, 'bad_channel');
+  if (mint !== undefined && mint !== null && mint !== '') addr(mint, 'mint');
   const Impl = WebSocketImpl || globalThis.WebSocket;
   if (!Impl) throw new Error('No WebSocket implementation: use Node 22+, a browser, or pass { WebSocketImpl }.');
   const endpoint = (baseUrl || process.env.MEMECOINAPI_URL || API).replace(/\/$/, '');
