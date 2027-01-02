@@ -75,6 +75,8 @@ export interface StreamOptions {
   key?: string;
   /** API base URL; defaults to MEMECOINAPI_URL or the package API URL. */
   baseUrl?: string;
+  /** Abort to close the stream and cancel pending reconnects. */
+  signal?: AbortSignal;
   WebSocketImpl?: typeof WebSocket;
 }
 
