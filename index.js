@@ -638,7 +638,7 @@ export const crypto = {
 // opts.onError/onClose are notified of socket events. With opts.reconnect, an
 // unexpected close reconnects with backoff (opts.maxReconnects, opts.baseDelayMs)
 // and resubscribes; a manual close() never reconnects.
-export function stream({ channel = 'launches', mint, onEvent, onError, onClose, reconnect = false, maxReconnects = 5, baseDelayMs = 250, key = process.env.MEMECOINAPI_KEY, baseUrl, WebSocketImpl } = {}) {
+export function stream({ channel = 'launches', mint, onEvent, onError, onClose, reconnect = false, maxReconnects = 5, baseDelayMs = 250, key = process.env.MEMECOINAPI_KEY, baseUrl, WebSocketImpl, signal } = {}) {
   if (!key) throw new MemecoinApiError('No API key. Make one at ' + KEY_URL + ', then: export MEMECOINAPI_KEY=c2a_...', 401, 'missing_api_key');
   if (typeof channel !== 'string' || !channel.trim()) throw new MemecoinApiError('Channel must be a non-empty string.', 400, 'bad_channel');
   if (mint !== undefined && mint !== null && mint !== '') addr(mint, 'mint');
@@ -651,6 +651,7 @@ export function stream({ channel = 'launches', mint, onEvent, onError, onClose, 
   let attempts = 0;
   let timer = null;
   const connect = () => {
+    if (closed) return;
     socket = new Impl(url);
     socket.onopen = () => {
       attempts = 0;
@@ -660,14 +661,28 @@ export function stream({ channel = 'launches', mint, onEvent, onError, onClose, 
     socket.onerror = (event) => { onError?.(event); };
     socket.onclose = (event) => {
       onClose?.(event);
-      if (closed || !reconnect || attempts >= maxReconnects) return;
+      if (closed || !reconnect || attempts >= maxReconnects) {
+        signal?.removeEventListener('abort', close);
+        return;
+      }
       timer = setTimeout(connect, baseDelayMs * 2 ** attempts);
       attempts += 1;
     };
   };
-  connect();
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    signal?.removeEventListener('abort', close);
+    if (timer !== null) clearTimeout(timer);
+    socket?.close();
+  };
+  if (!signal?.aborted) {
+    connect();
+    if (signal?.aborted) close();
+    else signal?.addEventListener('abort', close, { once: true });
+  }
   return {
-    close() { closed = true; if (timer) clearTimeout(timer); socket?.close(); },
+    close,
     get socket() { return socket; },
   };
 }

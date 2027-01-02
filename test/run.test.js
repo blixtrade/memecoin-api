@@ -295,3 +295,40 @@ test('stream validates channel and optional mint before opening WebSocket', () =
 
   assert.equal(constructed, 2);
 });
+
+test('an already aborted client stream never opens a socket', () => {
+  const client = createClient({ key: 'synthetic' });
+  const handle = client.stream({
+    signal: AbortSignal.abort(),
+    WebSocketImpl: class { constructor() { assert.fail('unexpected connection'); } },
+  });
+  assert.equal(handle.socket, null);
+  handle.close();
+});
+
+test('abort closes the active stream exactly once and prevents reconnect', () => {
+  const controller = new AbortController();
+  let closes = 0;
+  class Socket {
+    close() { closes++; this.onclose({}); }
+  }
+  const handle = stream({ key: 'synthetic', WebSocketImpl: Socket, signal: controller.signal, reconnect: true });
+  controller.abort();
+  assert.equal(closes, 1);
+  handle.close();
+  assert.equal(closes, 1);
+});
+
+test('abort during backoff cancels the scheduled connection', async () => {
+  const controller = new AbortController();
+  let connections = 0;
+  class Socket {
+    constructor() { connections++; }
+    close() {}
+  }
+  const handle = stream({ key: 'synthetic', WebSocketImpl: Socket, signal: controller.signal, reconnect: true, baseDelayMs: 1 });
+  handle.socket.onclose({});
+  controller.abort();
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(connections, 1);
+});
